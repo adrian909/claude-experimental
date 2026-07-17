@@ -92,10 +92,9 @@
      CHAPTER TIMELINES (autoplay: false — scrubbed via seek)
      ---------------------------------------------------------- */
 
-  // Split display titles / quote into masked words up front
+  // Split display titles into masked words up front
   const c0Words = $$(".c0-title .l").flatMap((l) => splitWords(l));
   const c6Words = $$(".c6-title .l").flatMap((l) => splitWords(l));
-  const quoteWords = splitWords($(".quote__text"));
 
   const scrubTl = () => createTimeline({ autoplay: false, defaults: { ease: "linear" } });
 
@@ -167,7 +166,8 @@
     addTitle(tl, ".c3-title");
     tl.add(".wcard--lane1", { translateX: ["115vw", "-135vw"], rotate: [4, -3], duration: DUR }, 0)
       .add(".wcard--lane2", { translateX: ["140vw", "-115vw"], rotate: [-3, 4], duration: DUR }, 0)
-      .add(".wcard--lane3", { translateX: ["125vw", "-150vw"], rotate: [2, -4], duration: DUR }, 0);
+      .add(".wcard--lane3", { translateX: ["125vw", "-150vw"], rotate: [2, -4], duration: DUR }, 0)
+      .add(".wcard--lane4", { translateX: ["150vw", "-120vw"], rotate: [-2, 3], duration: DUR }, 0);
     return tl;
   };
 
@@ -200,23 +200,25 @@
     return tl;
   };
 
-  // 5 · Quote — words rise in one by one, then lift away
+  // 5 · Path — career + education rows slide in from alternating sides
   const buildC5 = () => {
     const tl = scrubTl();
-    tl.add(quoteWords, {
-      translateY: ["110%", "0%"],
-      duration: 260,
-      delay: stagger(7),
-      ease: "outQuad",
-    }, 40)
-      .add(".c5-by", { opacity: [0, 1], translateY: [16, 0], duration: 160, ease: "outQuad" }, 330)
-      .add(quoteWords, {
-        translateY: ["0%", "-120%"],
+    addTitle(tl, ".c5-title");
+    $$(".c5-row").forEach((row, i) => {
+      const fromX = i % 2 ? 420 : -420;
+      tl.add(row, {
+        translateX: [fromX, 0],
+        opacity: [0, 1],
         duration: 220,
-        delay: stagger(5),
-        ease: "inQuad",
-      }, DUR - 280)
-      .add(".c5-by", { opacity: [1, 0], duration: 140 }, DUR - 200);
+        ease: "outQuad",
+      }, 50 + i * 48)
+        .add(row, {
+          translateY: [0, -34],
+          opacity: [1, 0],
+          duration: 180,
+          ease: "inQuad",
+        }, DUR - 210 + i * 10);
+    });
     return tl;
   };
 
@@ -284,10 +286,10 @@
     if (!T) return;
 
     const canvas = $("#scene3d");
-    const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const scene = new T.Scene();
-    scene.fog = new T.FogExp2(0x07070b, 0.006);
+    scene.fog = new T.FogExp2(0x07070b, 0.005);
     const camera = new T.PerspectiveCamera(62, 1, 0.1, 800);
 
     const fit = () => {
@@ -298,16 +300,17 @@
     fit();
     window.addEventListener("resize", fit);
 
-    // soft round sprite shared by every particle system
+    // crisp round sprite: hard bright core, short falloff — reads sharp
     const dot = document.createElement("canvas");
-    dot.width = dot.height = 64;
+    dot.width = dot.height = 128;
     const dctx = dot.getContext("2d");
-    const grad = dctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    const grad = dctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     grad.addColorStop(0, "rgba(255,255,255,1)");
-    grad.addColorStop(0.35, "rgba(255,255,255,0.6)");
+    grad.addColorStop(0.3, "rgba(255,255,255,0.95)");
+    grad.addColorStop(0.6, "rgba(255,255,255,0.22)");
     grad.addColorStop(1, "rgba(255,255,255,0)");
     dctx.fillStyle = grad;
-    dctx.fillRect(0, 0, 64, 64);
+    dctx.fillRect(0, 0, 128, 128);
     const dotTex = new T.CanvasTexture(dot);
 
     const ZONE = 220;
@@ -330,14 +333,15 @@
       }));
     };
 
-    // ambient data-snow filling the whole shaft
-    const snow = pointsCloud(2400, (i, pos) => {
+    // ambient data-snow filling the whole shaft (kept small so near
+    // particles never blow up into blurry blobs)
+    const snow = pointsCloud(2000, (i, pos) => {
       const a = Math.random() * Math.PI * 2;
-      const r = 14 + Math.random() * 150;
+      const r = 26 + Math.random() * 140;
       pos[i * 3] = Math.cos(a) * r;
       pos[i * 3 + 1] = 90 - Math.random() * (DEPTH + 340);
       pos[i * 3 + 2] = Math.sin(a) * r;
-    }, 0x9fb4ff, 2.4, 0.75);
+    }, 0x9fb4ff, 1.5, 0.6);
     scene.add(snow);
 
     // double-helix light spine running down the middle
@@ -350,7 +354,7 @@
       pos[i * 3] = Math.cos(a) * r;
       pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = Math.sin(a) * r;
-    }, 0x41d1ff, 2.8, 0.9));
+    }, 0x41d1ff, 2.1, 0.9));
     scene.add(spine);
 
     // chapter gates — glowing ring portals the camera falls through
@@ -373,27 +377,6 @@
       scene.add(gp);
     }
 
-    // drifting wireframe shards along the walls
-    const shards = [];
-    for (let i = 0; i < 90; i++) {
-      const shard = new T.Mesh(
-        new T.IcosahedronGeometry(2 + Math.random() * 5, 0),
-        new T.MeshBasicMaterial({
-          color: Math.random() > 0.5 ? 0x7c6cff : 0x41d1ff,
-          wireframe: true,
-          transparent: true,
-          opacity: 0.4,
-          blending: T.AdditiveBlending,
-        })
-      );
-      const a = Math.random() * Math.PI * 2;
-      const r = 60 + Math.random() * 120;
-      shard.position.set(Math.cos(a) * r, 40 - Math.random() * (DEPTH + 220), Math.sin(a) * r);
-      shard.userData = { rx: (Math.random() - 0.5) * 0.6, ry: (Math.random() - 0.5) * 0.6 };
-      shards.push(shard);
-      scene.add(shard);
-    }
-
     // the core waiting at the bottom of the descent
     const core = new T.Group();
     core.position.y = -DEPTH - 85;
@@ -414,7 +397,7 @@
       pos[i * 3] = Math.cos(a) * 44;
       pos[i * 3 + 1] = (Math.random() - 0.5) * 6;
       pos[i * 3 + 2] = Math.sin(a) * 44;
-    }, 0xff6cab, 2.6, 0.9);
+    }, 0xff6cab, 2.1, 0.9);
     core.add(coreWire, coreFill, coreGlow, halo);
     scene.add(core);
 
@@ -432,12 +415,9 @@
     }
 
     const look = new T.Vector3();
-    let last = 0;
 
     render3D = (now) => {
       const t = now * 0.001;
-      const dt = Math.min(t - last, 0.05);
-      last = t;
 
       // camera: spiral descent + idle orbit + mouse drift
       const camY = -smoothP * DEPTH;
@@ -456,10 +436,6 @@
       snow.rotation.y = -t * 0.02;
       gateRings.forEach((ring) => {
         ring.rotation.x = Math.PI / 2 + Math.sin(t * 0.5 + ring.userData.gi + ring.userData.k * 0.7) * 0.13;
-      });
-      shards.forEach((s) => {
-        s.rotation.x += s.userData.rx * dt;
-        s.rotation.y += s.userData.ry * dt;
       });
       core.rotation.y = t * 0.3;
       coreWire.scale.setScalar(params.pulse);
